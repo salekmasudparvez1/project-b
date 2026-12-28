@@ -3,6 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+
 import {
   Eye,
   EyeOff,
@@ -14,104 +17,85 @@ import {
   Phone,
   Check,
 } from "lucide-react";
+import { useRegisterMutation } from "../../../../feature/auth/authApi";
+import { RegisterSchemaType } from "../../../../feature/auth/type";
+import {
+  ALLOWED_COUNTRY_CODES,
+  CreateUserSchema,
+} from "../../../../feature/auth/schema";
 
-const ALLOWED_COUNTRY_CODES = ["+880", "+1", "+44"] as const;
-const PHONE_REGEX = /^\+[1-9]\d{7,14}$/;
+function getApiErrorMessage(err: unknown): string {
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    "data" in err &&
+    typeof (err as { data?: unknown }).data === "object" &&
+    (err as { data?: unknown }).data !== null
+  ) {
+    const detail = (err as { data: { detail?: unknown } }).data.detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail) && detail[0]?.msg) return String(detail[0].msg);
+  }
+  return "Registration failed. Please try again.";
+}
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [form, setForm] = useState({
-    full_name: "",
-    email: "",
-    username: "",
-    phone: "",
-    password: "",
-  });
-  const [countryCode, setCountryCode] = useState<string>("+880");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
 
+  const [registerUser, { isLoading }] = useRegisterMutation();
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    formState: { errors },
+  } = useForm<RegisterSchemaType>({
+    resolver: zodResolver(CreateUserSchema),
+    mode: "onTouched",
+    defaultValues: {
+      full_name: "",
+      email: "",
+      username: "",
+      countryCode: "+880",
+      phone: "",
+      password: "",
+    },
+  });
+
+  const passwordValue = watch("password") || "";
   const checks = {
-    length: form.password.length >= 8 && form.password.length <= 72,
-    upper: /[A-Z]/.test(form.password),
-    lower: /[a-z]/.test(form.password),
-    digit: /\d/.test(form.password),
+    length: passwordValue.length >= 8 && passwordValue.length <= 72,
+    upper: /[A-Z]/.test(passwordValue),
+    lower: /[a-z]/.test(passwordValue),
+    digit: /\d/.test(passwordValue),
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    if (form.full_name.trim().length < 2) {
-      setError("Full name must be at least 2 characters.");
-      return;
-    }
-
-    if (!checks.length || !checks.upper || !checks.lower || !checks.digit) {
-      setError(
-        "Password must be 8–72 characters and include uppercase, lowercase, and a digit.",
-      );
-      return;
-    }
+  const onSubmit = async (values: RegisterSchemaType) => {
+    setServerError(null);
 
     let cleanedPhone: string | null = null;
-    if (form.phone.trim()) {
-      const raw = form.phone.trim().startsWith("+")
-        ? form.phone.trim()
-        : `${countryCode}${form.phone.trim()}`;
+    if (values.phone && values.phone.trim()) {
+      const raw = values.phone.trim().startsWith("+")
+        ? values.phone.trim()
+        : `${values.countryCode}${values.phone.trim()}`;
       cleanedPhone = raw.replace(/[\s\-()]/g, "");
-
-      if (
-        !ALLOWED_COUNTRY_CODES.some((code) => cleanedPhone!.startsWith(code))
-      ) {
-        setError(
-          `Phone must start with one of: ${ALLOWED_COUNTRY_CODES.join(", ")}`,
-        );
-        return;
-      }
-      if (!PHONE_REGEX.test(cleanedPhone)) {
-        setError("Invalid phone number format.");
-        return;
-      }
     }
 
-    setLoading(true);
+    const payload = {
+      full_name: values.full_name.trim(),
+      email: values.email.trim().toLowerCase(),
+      username: values.username?.trim() || null,
+      phone: cleanedPhone,
+      password: values.password,
+    };
+
     try {
-      const payload = {
-        full_name: form.full_name.trim(),
-        email: form.email.trim().toLowerCase(),
-        username: form.username.trim() || null,
-        phone: cleanedPhone,
-        password: form.password,
-      };
-
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/auth/register`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify(payload),
-        },
-      );
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(
-          data.detail || "Registration failed. Please try again.",
-        );
-      }
-
+      await registerUser(payload as RegisterSchemaType).unwrap();
       router.push("/login?registered=true");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setLoading(false);
+      setServerError(getApiErrorMessage(err));
     }
   };
 
@@ -126,13 +110,16 @@ export default function RegisterPage() {
         </p>
       </div>
 
-      {error && (
-        <div className="mb-5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
-          {error}
+      {serverError && (
+        <div
+          role="alert"
+          className="mb-5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700"
+        >
+          {serverError}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         {/* Full Name */}
         <div>
           <label
@@ -145,17 +132,18 @@ export default function RegisterPage() {
             <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               id="full_name"
-              name="full_name"
               type="text"
-              required
-              minLength={2}
-              maxLength={255}
-              value={form.full_name}
-              onChange={handleChange}
+              autoComplete="name"
               placeholder="Salek Masud Parvez"
+              {...register("full_name")}
               className="w-full pl-9 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition"
             />
           </div>
+          {errors.full_name && (
+            <p className="text-xs text-rose-600 mt-1">
+              {errors.full_name.message}
+            </p>
+          )}
         </div>
 
         {/* Email */}
@@ -170,17 +158,16 @@ export default function RegisterPage() {
             <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               id="email"
-              name="email"
               type="email"
               autoComplete="email"
-              required
-              maxLength={255}
-              value={form.email}
-              onChange={handleChange}
               placeholder="you@example.com"
+              {...register("email")}
               className="w-full pl-9 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition"
             />
           </div>
+          {errors.email && (
+            <p className="text-xs text-rose-600 mt-1">{errors.email.message}</p>
+          )}
         </div>
 
         {/* Username (Optional) */}
@@ -196,16 +183,18 @@ export default function RegisterPage() {
             <AtSign className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               id="username"
-              name="username"
               type="text"
-              minLength={3}
-              maxLength={255}
-              value={form.username}
-              onChange={handleChange}
+              autoComplete="username"
               placeholder="store_owner"
+              {...register("username")}
               className="w-full pl-9 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition"
             />
           </div>
+          {errors.username && (
+            <p className="text-xs text-rose-600 mt-1">
+              {errors.username.message}
+            </p>
+          )}
         </div>
 
         {/* Phone (Optional) */}
@@ -218,9 +207,8 @@ export default function RegisterPage() {
           </label>
           <div className="flex gap-2">
             <select
-              value={countryCode}
-              onChange={(e) => setCountryCode(e.target.value)}
               aria-label="Country code"
+              {...register("countryCode")}
               className="px-2.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
             >
               {ALLOWED_COUNTRY_CODES.map((code) => (
@@ -233,16 +221,17 @@ export default function RegisterPage() {
               <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="phone"
-                name="phone"
                 type="tel"
-                maxLength={20}
-                value={form.phone}
-                onChange={handleChange}
+                autoComplete="tel-national"
                 placeholder="1712345678"
+                {...register("phone")}
                 className="w-full pl-9 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition"
               />
             </div>
           </div>
+          {errors.phone && (
+            <p className="text-xs text-rose-600 mt-1">{errors.phone.message}</p>
+          )}
         </div>
 
         {/* Password */}
@@ -257,15 +246,10 @@ export default function RegisterPage() {
             <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               id="password"
-              name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
-              required
-              minLength={8}
-              maxLength={72}
-              value={form.password}
-              onChange={handleChange}
               placeholder="Create a strong password"
+              {...register("password")}
               className="w-full pl-9 pr-10 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition"
             />
             <button
@@ -281,6 +265,12 @@ export default function RegisterPage() {
               )}
             </button>
           </div>
+
+          {errors.password && (
+            <p className="text-xs text-rose-600 mt-1">
+              {errors.password.message}
+            </p>
+          )}
 
           {/* Live Password Requirements */}
           <div className="grid grid-cols-2 gap-1.5 mt-2.5">
@@ -305,11 +295,11 @@ export default function RegisterPage() {
 
         <button
           type="submit"
-          disabled={loading}
+          disabled={isLoading}
           className="w-full py-2.5 px-4 bg-slate-900 text-white text-sm font-medium rounded-xl hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed transition flex items-center justify-center gap-2 mt-2"
         >
-          {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-          {loading ? "Creating account..." : "Create account"}
+          {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+          {isLoading ? "Creating account..." : "Create account"}
         </button>
       </form>
 

@@ -102,6 +102,7 @@ class UserCreateSchema(BaseModel):
         )
         
 email_adapter = TypeAdapter(EmailStr)
+
 class UserLoginSchema(BaseModel):
 
     model_config = ConfigDict(

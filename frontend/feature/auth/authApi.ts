@@ -1,9 +1,9 @@
-import { bastApi } from "../../store/api/baseApi";
-import { LoginSchemaType, RegisterSchemaType } from "./schema";
+import { baseApi } from "../../store/api/baseApi";
+import { LoginResponse, LoginSchemaType, RegisterSchemaType } from "./type";
 
-export const authApi = bastApi.injectEndpoints({
+export const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    login: builder.mutation<any, LoginSchemaType>({
+    login: builder.mutation<LoginResponse, LoginSchemaType>({
       query: (body) => ({
         url: "/auth/login",
         method: "POST",

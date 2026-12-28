@@ -107,6 +107,10 @@ def register_user(
         Depends()
     ],
 ):
+    print(
+        "Received user registration data:",
+        user_data.model_dump(exclude_unset=True),
+    )
     user = create_user(
         db=db,
         user_data=user_data,
