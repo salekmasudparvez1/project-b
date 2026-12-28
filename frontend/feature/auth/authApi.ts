@@ -1,5 +1,10 @@
 import { baseApi } from "../../store/api/baseApi";
-import { LoginResponse, LoginSchemaType, RegisterSchemaType } from "./type";
+import {
+  LoginResponse,
+  LoginSchemaType,
+  RegisterResponse,
+  RegisterSchemaType,
+} from "./type";
 
 export const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -7,13 +12,13 @@ export const authApi = baseApi.injectEndpoints({
       query: (body) => ({
         url: "/auth/login",
         method: "POST",
-        body: {
-          username_email_identifier: body.username_email_identifier,
-          password: body.password,
-        },
+        body: new URLSearchParams({
+          "Enter your email or username": body.username_email_identifier,
+          "Enter your password": body.password,
+        }),
       }),
     }),
-    register: builder.mutation<any, RegisterSchemaType>({
+    register: builder.mutation<RegisterResponse, RegisterSchemaType>({
       query: (body) => ({
         url: "/auth/register",
         method: "POST",

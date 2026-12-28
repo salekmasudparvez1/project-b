@@ -7,14 +7,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 
 import { useLoginMutation } from "../../../../feature/auth/authApi";
 import { Button } from "@/components/ui/button";
-import { LoginSchemaType } from "../../../../feature/auth/type";
+import { LoginResponse, LoginSchemaType } from "../../../../feature/auth/type";
 import { LoginUserSchema } from "../../../../feature/auth/schema";
+import { useAppDispatch } from "../../../../store/hook";
+import { setUser } from "../../../../feature/auth/authSlice";
 
 export default function LoginPage() {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const [loginUser, { isLoading }] = useLoginMutation();
-
+  const dispatch = useAppDispatch();
   const {
     register,
     handleSubmit,
@@ -30,12 +32,30 @@ export default function LoginPage() {
   const onSubmit = async (values: LoginSchemaType) => {
     setServerError(null);
     try {
-      await loginUser({
+      const res: LoginResponse = await loginUser({
         username_email_identifier: values.username_email_identifier,
         password: values.password,
       }).unwrap();
-
-      router.push("/");
+      dispatch(setUser({
+        user: {
+          id: res.user.id,
+          full_name: res.user.full_name,
+          email: res.user.email,
+          username: res.user.username ? res.user.username : null,
+          global_role: res.user.global_role,
+          phone: res.user.phone ? res.user.phone : null,
+        },
+      }));
+      const next = new URLSearchParams(window.location.search).get("next");
+      const nextUrl = next ? new URL(next, window.location.origin) : null;
+      const destination =
+        nextUrl?.origin === window.location.origin &&
+        next?.startsWith("/") &&
+        !next.startsWith("//") &&
+        !next.includes("\\")
+          ? `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`
+          : "/dashboard";
+      router.replace(destination);
       setServerError(null);
       router.refresh();
     } catch {

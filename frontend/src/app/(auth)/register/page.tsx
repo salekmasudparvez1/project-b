@@ -211,7 +211,7 @@ export default function RegisterPage() {
               {...register("countryCode")}
               className="px-2.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
             >
-              {ALLOWED_COUNTRY_CODES.map((code) => (
+              {ALLOWED_COUNTRY_CODES?.map((code) => (
                 <option key={code} value={code}>
                   {code}
                 </option>

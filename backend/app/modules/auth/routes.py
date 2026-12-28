@@ -7,9 +7,17 @@ from app.core.config import settings
 from app.modules.auth import models
 from app.db.deps import db_dependency, user_dependency
 from app.modules.auth.services import authenticate_user, create_user
-from app.modules.auth.shcema import TokenResponse, UserCreateSchema, UserLoginSchema , UserProfileUpdateSchema, UserUpdateSchema
+from app.modules.auth.shcema import (
+GlobalRoleEnum,
+TokenResponse,
+UserCreateSchema,
+UserLoginResponseSchema,
+UserLoginSchema,
+UserProfileUpdateSchema,
+UserUpdateSchema
+)
 from app.modules.auth.utils import create_access_token, create_refresh_token, hash_password
-from app.modules.auth.services import set_refresh_cookie
+from app.modules.auth.services import set_access_cookie, set_refresh_cookie
 from uuid import UUID
 auth_router = APIRouter()
 
@@ -93,10 +101,19 @@ def login_user(
     db.commit()
     
     set_refresh_cookie(response=response,token=refresh_token, max_age=int(settings.REFRESH_TOKEN_EXPIRE_MINUTES.get_secret_value()) * 60)
+    set_access_cookie(response=response, token=access_token, max_age=int(settings.ACCESS_TOKEN_EXPIRE_MINUTES.get_secret_value()) * 60)
     return TokenResponse(
-        access_token=access_token,
         token_type="bearer",
         expires_in=int(settings.ACCESS_TOKEN_EXPIRE_MINUTES.get_secret_value()) * 60,
+        user=UserLoginResponseSchema(
+            id=user.id,
+            full_name=cast(str, user.full_name),
+            email=user.email,
+            username=user.username,
+            global_role=cast(GlobalRoleEnum,user.global_role),
+            phone=user.phone if user.phone else None,
+        )
+
     )
     
 @auth_router.post("/register", status_code=status.HTTP_201_CREATED)
@@ -160,6 +177,7 @@ def logout_user(
     db.commit()
 
     response.delete_cookie(key=settings.REFRESH_COOKIE_NAME.get_secret_value())
+    response.delete_cookie(key=settings.ACCESS_COOKIE_NAME.get_secret_value())
 
     return HTTPException(
         status_code=status.HTTP_200_OK,
@@ -193,11 +211,23 @@ def refresh_token(
         )
 
     access_token = create_access_token(user_id=session.user_id, role=session.user.global_role)
+    set_access_cookie(
+        response=response,
+        token=access_token,
+        max_age=int(settings.ACCESS_TOKEN_EXPIRE_MINUTES.get_secret_value()) * 60,
+    )
     
     return TokenResponse(
-        access_token=access_token,
         token_type="bearer",
         expires_in=int(settings.ACCESS_TOKEN_EXPIRE_MINUTES.get_secret_value()) * 60,
+        user=UserLoginResponseSchema(
+            id=session.user.id,
+            full_name=cast(str, session.user.full_name),
+            email=session.user.email,
+            username=session.user.username,
+            global_role=cast(GlobalRoleEnum,session.user.global_role),
+            phone=session.user.phone if session.user.phone else None,
+        )
     )
 @auth_router.get("/me")
 def get_current_user(

@@ -81,3 +81,14 @@ def set_refresh_cookie(response: Response, token: str, max_age:int)-> None:
         expires=max_age,
         samesite="lax",
     )
+
+def set_access_cookie(response: Response, token: str, max_age: int) -> None:
+    response.set_cookie(
+        key=settings.ACCESS_COOKIE_NAME.get_secret_value(),
+        value=token,
+        httponly=True,
+        secure=settings.ENVIRONMENT != "development",
+        max_age=max_age,
+        expires=max_age,
+        samesite="lax",
+    )

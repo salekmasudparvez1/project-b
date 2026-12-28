@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from sqlalchemy import create_engine
@@ -36,13 +36,19 @@ def get_session():
 
 
 def get_current_user(
+    request: Request,
     credentials: Annotated[
         HTTPAuthorizationCredentials | None,
         Depends(bearer_scheme),
     ],
     env: settings_dependency,
 ) -> dict[str, str]:
-    if credentials is None:
+    access_token = (
+        credentials.credentials
+        if credentials is not None
+        else request.cookies.get(env.ACCESS_COOKIE_NAME.get_secret_value())
+    )
+    if access_token is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
@@ -51,7 +57,7 @@ def get_current_user(
 
     try:
         payload = jwt.decode(
-            credentials.credentials,
+            access_token,
             env.JWT_ACCESS_TOKEN_SECRET.get_secret_value(),
             algorithms=[env.JWT_ACCESS_TOKEN_ALGO.get_secret_value()],
         )

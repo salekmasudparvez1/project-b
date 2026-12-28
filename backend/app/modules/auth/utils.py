@@ -64,7 +64,7 @@ def create_refresh_token(user_id: UUID, role: str) -> str:
     }
     return jwt.encode(
         payload,
-        settings.JWT_REFRESH_TOKEN_SECRET.get_secret_value(),
+        settings.JWT_ACCESS_TOKEN_SECRET.get_secret_value(),
         algorithm=settings.JWT_ACCESS_TOKEN_ALGO.get_secret_value(),
     )
 

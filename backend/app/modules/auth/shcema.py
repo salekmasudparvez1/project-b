@@ -229,11 +229,24 @@ class UserProfileUpdateSchema(BaseModel):
 
    
 
+class UserLoginResponseSchema(BaseModel):
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        extra="forbid",
+    )
+
+    id: UUID
+    full_name: str
+    email: EmailStr
+    username: str | None
+    phone: str | None
+    global_role: GlobalRoleEnum
 
 class TokenResponse(BaseModel):
-    access_token: str
     token_type: str = "bearer"
     expires_in: int
+    user: UserLoginResponseSchema
 class UserSessionCreate(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     user_id: UUID

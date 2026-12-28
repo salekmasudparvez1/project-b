@@ -1,3 +1,4 @@
+"use client";
 import {
   BaseQueryFn,
   createApi,
@@ -5,19 +6,12 @@ import {
   fetchBaseQuery,
   FetchBaseQueryError,
 } from "@reduxjs/toolkit/query/react";
-import { RootState } from "../store";
-import { logout, setCredentials } from "../../feature/auth/authSlice";
+
+import { logout } from "../../feature/auth/authSlice";
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: process.env.NEXT_PUBLIC_API_URL,
   credentials: "include",
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as RootState).auth.access_token;
-    if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
-    }
-    return headers;
-  },
 });
 
 let refreshPromise: Promise<boolean> | null = null;
@@ -39,22 +33,22 @@ const baseQueryWithReauth: BaseQueryFn<
     if (!refreshPromise) {
       refreshPromise = (async () => {
         const refreshResult = await rawBaseQuery(
-          { url: "/auth/refresh", method: "POST" },
+          {
+            url: "/auth/refresh",
+            method: "POST",
+            credentials: "include",
+          },
           api,
           extraOptions,
         );
 
-        if (refreshResult.data) {
-          const { access_token } = refreshResult.data as {
-            access_token: string;
-          };
-          const user = (api.getState() as RootState).auth.user;
-          api.dispatch(setCredentials({ user: user!, access_token }));
-          return true;
-        } else {
+        if (refreshResult.error) {
           api.dispatch(logout());
+          api.dispatch(baseApi.util.resetApiState());
           return false;
         }
+
+        return true;
       })().finally(() => {
         refreshPromise = null;
       });
@@ -62,7 +56,6 @@ const baseQueryWithReauth: BaseQueryFn<
 
     const refreshed = await refreshPromise;
     if (refreshed) {
-      // Retry original request with the new access_token
       result = await rawBaseQuery(args, api, extraOptions);
     }
   }
